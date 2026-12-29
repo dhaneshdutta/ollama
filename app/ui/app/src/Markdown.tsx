@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ComponentProps } from "react";
 import ReactMarkdown, {
   type Components,
   type ExtraProps,
@@ -10,35 +10,23 @@ import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
 import { Guard } from "./Guard";
 import { Highlight } from "./Highlight";
+import rehypeTextDirection from "./direction";
 import { apart, math } from "./math";
 import { CopyButton } from "./ui";
 
 // These stay the same from one drawing to the next, so a reply streaming in
 // keeps the links and code it has rather than making them again. A formula
 // that can't be drawn shows as it was written.
-const plugins: Options["remarkPlugins"] = [
+const remarkPlugins: Options["remarkPlugins"] = [
   remarkGfm,
   [remarkMath, { singleDollarTextMath: false }],
 ];
-const formulas: Options["rehypePlugins"] = [
+const rehypePlugins: Options["rehypePlugins"] = [
   [rehypeKatex, { errorColor: "inherit", strict: false, maxSize: 40 }],
+  // Once formulas are drawn, their letters can be left out of the count.
+  rehypeTextDirection,
 ];
-// block is a part of a reply that goes the way its words do: from the right in
-// Arabic or Hebrew.
-const block =
-  (Tag: "p" | "ul" | "ol" | "blockquote" | "h1" | "h2" | "h3" | "h4") =>
-  ({ node: _, ...props }: { node?: unknown; children?: ReactNode }) => (
-    <Tag dir="auto" {...props} />
-  );
 const components: Components = {
-  p: block("p"),
-  ul: block("ul"),
-  ol: block("ol"),
-  blockquote: block("blockquote"),
-  h1: block("h1"),
-  h2: block("h2"),
-  h3: block("h3"),
-  h4: block("h4"),
   // A link says where it goes, which its words may not. One that isn't to a
   // website, or whose address was taken out, such as a javascript: one, is only
   // its words.
@@ -51,19 +39,19 @@ const components: Components = {
       <span>{children}</span>
     ),
   img: ({ alt }) => (alt ? <span>{alt}</span> : null),
-  pre: ({ children }) => <Code>{children}</Code>,
-  // A table too wide for the chat scrolls by itself.
-  table: ({ node, children }) => (
-    <div className="table">
-      <table className={columns(node) > 5 ? "many" : undefined}>
+  pre: Code,
+  // A wide table scrolls from its first column, on the right for RTL.
+  table: ({ node, children, dir }) => (
+    <div className="table-wrap" dir={dir}>
+      <table dir={dir} className={columns(node) > 5 ? "many" : undefined}>
         {children}
       </table>
     </div>
   ),
-  code: ({ className, children }) => {
+  code: ({ className, children, dir }) => {
     const language = className?.match(/language-(\S+)/)?.[1];
     return (
-      <code>
+      <code dir={dir}>
         {language ? (
           <Highlight code={String(children ?? "")} language={language} />
         ) : (
@@ -84,11 +72,13 @@ function columns(table: Element): number {
 }
 
 // Code is a block of code, with a button that copies it.
-function Code({ children }: { children?: ReactNode }) {
+function Code({ children, dir }: ComponentProps<"pre">) {
   const pre = useRef<HTMLPreElement>(null);
   return (
     <div className="code group/code">
-      <pre ref={pre}>{children}</pre>
+      <pre ref={pre} dir={dir}>
+        {children}
+      </pre>
       <CopyButton
         label="Copy code"
         text={() => pre.current?.textContent?.trimEnd() ?? ""}
@@ -118,7 +108,7 @@ export const Markdown = memo(function Markdown({
   text = text.replace(/ ?【\d+†[^】]*(】|$)/g, "");
   const [shown, moving] = useSteady(text, live);
   return (
-    <div className="md">
+    <div className="md" dir="auto">
       <Guard
         instead={
           <p dir="auto" className="whitespace-pre-wrap">
@@ -144,8 +134,8 @@ const Piece = memo(function Piece({
 }) {
   return (
     <ReactMarkdown
-      remarkPlugins={plugins}
-      rehypePlugins={formulas}
+      remarkPlugins={remarkPlugins}
+      rehypePlugins={rehypePlugins}
       components={components}
     >
       {apart(math(text, live), (t) => tidy(t, !live))}

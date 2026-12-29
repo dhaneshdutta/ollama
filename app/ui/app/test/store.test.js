@@ -1,8 +1,8 @@
 // Vite loads the page's store, and go plays Go.
 
 import assert from "node:assert/strict";
-import { after, beforeEach, test } from "node:test";
-import { createServer } from "vite";
+import { beforeEach, test } from "node:test";
+import { loadPage } from "./page.js";
 
 const chat = (id, more) => ({
   id,
@@ -24,31 +24,10 @@ const go = {
 };
 const asked = [];
 
-const postMessage = async ({ op, args }) => {
+const vite = await loadPage(async ({ op, args }) => {
   asked.push(op);
   return go[op]?.(args) ?? null;
-};
-const nothing = () => {};
-Object.assign(globalThis, {
-  window: globalThis,
-  webkit: { messageHandlers: { ollama: { postMessage } } },
-  addEventListener: nothing,
-  location: { search: "" },
-  document: { documentElement: { dataset: {} }, getElementById: () => null },
-  localStorage: { getItem: () => null, setItem: nothing },
-  getComputedStyle: () => ({ getPropertyValue: () => "" }),
-  matchMedia: () => ({ matches: true }),
-  CSS: { supports: () => false },
 });
-
-const vite = await createServer({
-  configFile: false,
-  logLevel: "error",
-  appType: "custom",
-  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
-  optimizeDeps: { noDiscovery: true },
-});
-after(() => vite.close());
 const page = await vite.ssrLoadModule("/src/store.ts");
 const files = await vite.ssrLoadModule("/src/files.ts");
 
