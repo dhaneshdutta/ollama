@@ -27,21 +27,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var ollamaPath = func() string {
-	if updater.BundlePath != "" {
-		return filepath.Join(updater.BundlePath, "Contents", "Resources", "ollama")
-	}
-
-	pwd, err := os.Getwd()
-	if err != nil {
-		slog.Warn("failed to get pwd", "error", err)
-		return ""
-	}
-	return filepath.Join(pwd, "ollama")
-}()
-
 var (
-	isApp           = updater.BundlePath != ""
+	isApp           = func() bool { return appUpdater != nil && appUpdater.BundlePath() != "" }
 	appLogPath      = filepath.Join(os.Getenv("HOME"), ".ollama", "logs", "app.log")
 	launchAgentPath = filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", "com.ollama.ollama.plist")
 )
@@ -82,7 +69,7 @@ func StartUpdate() {
 
 //export darwinShowPendingUpdate
 func darwinShowPendingUpdate() {
-	showPendingUpdate()
+	appUpdater.NotifyPending(UpdateAvailable)
 }
 
 //export darwinStartHiddenTasks
@@ -113,12 +100,12 @@ func init() {
 // maybeMoveAndRestart checks if we should relocate
 // and returns true if we did and should immediately exit
 func maybeMoveAndRestart() appMove {
-	if updater.BundlePath == "" {
+	if appUpdater.BundlePath() == "" {
 		// Typically developer mode with 'go run ./cmd/app'
 		return CannotMove
 	}
 	// Respect users intent if they chose "keep" vs. "replace" when dragging to Applications
-	if strings.HasPrefix(updater.BundlePath, strings.TrimSuffix(updater.SystemWidePath, filepath.Ext(updater.SystemWidePath))) {
+	if strings.HasPrefix(appUpdater.BundlePath(), strings.TrimSuffix(updater.SystemWidePath, filepath.Ext(updater.SystemWidePath))) {
 		return AlreadyMoved
 	}
 
@@ -379,16 +366,17 @@ func continueAfterBarrierError(err error) bool {
 
 // handleExistingInstance handles existing instances on macOS.
 func handleExistingInstance(_ bool) bool {
-	if !isApp {
+	if !isApp() {
 		return true
 	}
 	return killOtherInstances()
 }
 
 func installSymlink() {
-	if !isApp {
+	if !isApp() {
 		return
 	}
+	ollamaPath := filepath.Join(appUpdater.BundlePath(), "Contents", "Resources", "ollama")
 	cliPath := C.CString(ollamaPath)
 	defer C.free(unsafe.Pointer(cliPath))
 
@@ -419,7 +407,7 @@ func installSymlink() {
 func UpdateAvailable(ver string) error {
 	slog.Debug("update detected, adjusting menu")
 	// TODO (jmorganca): find a better check for development mode than checking the bundle path
-	if updater.BundlePath != "" {
+	if isApp() {
 		C.updateAvailable()
 		if page != nil {
 			page.UpdateReady()
@@ -428,7 +416,7 @@ func UpdateAvailable(ver string) error {
 	return nil
 }
 
-func osRun(_ func(), hasCompletedFirstRun, startHidden bool, _ string) {
+func osRun(startUpdates func(), hasCompletedFirstRun, startHidden bool, _ string) {
 	handoffSignal := make(chan os.Signal, 1)
 	handoffDone := make(chan struct{})
 	signal.Notify(handoffSignal, syscall.SIGUSR1)
@@ -445,6 +433,7 @@ func osRun(_ func(), hasCompletedFirstRun, startHidden bool, _ string) {
 
 	registerLaunchAgent(hasCompletedFirstRun)
 	go migrateClaude()
+	startUpdates()
 
 	// Run the native macOS app
 	// Note: this will block until the app is closed
@@ -457,7 +446,7 @@ func quit() {
 }
 
 func LaunchNewApp() {
-	appName := C.CString(updater.BundlePath)
+	appName := C.CString(appUpdater.BundlePath())
 	defer C.free(unsafe.Pointer(appName))
 	C.launchApp(appName)
 }
@@ -478,7 +467,7 @@ func registerLaunchAgent(hasCompletedFirstRun bool) {
 }
 
 func logStartup() {
-	appPath := updater.BundlePath
+	appPath := appUpdater.BundlePath()
 	if appPath == updater.SystemWidePath {
 		// Detect sandboxed scenario
 		exe, err := os.Executable()
@@ -493,19 +482,19 @@ func logStartup() {
 			}
 		}
 	}
-	slog.Info("starting Ollama", "app", appPath, "version", version.Version, "OS", updater.UserAgentOS)
+	slog.Info("starting Ollama", "app", appPath, "version", version.Version, "OS", updater.UserAgentOS())
 }
 
 func runInBackground() {
-	cmd := exec.Command(filepath.Join(updater.BundlePath, "Contents", "MacOS", "Ollama"), "hidden")
+	cmd := exec.Command(filepath.Join(appUpdater.BundlePath(), "Contents", "MacOS", "Ollama"), "hidden")
 	if cmd != nil {
 		err := cmd.Run()
 		if err != nil {
-			slog.Error("failed to run Ollama", "bundlePath", updater.BundlePath, "error", err)
+			slog.Error("failed to run Ollama", "bundlePath", appUpdater.BundlePath(), "error", err)
 			os.Exit(1)
 		}
 	} else {
-		slog.Error("failed to start Ollama in background", "bundlePath", updater.BundlePath)
+		slog.Error("failed to start Ollama in background", "bundlePath", appUpdater.BundlePath())
 		os.Exit(1)
 	}
 }

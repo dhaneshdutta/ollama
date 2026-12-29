@@ -191,7 +191,7 @@ func TestHandleExistingInstanceSkipsDevelopmentBuild(t *testing.T) {
 		killOtherInstances = oldKillOtherInstances
 	})
 
-	isApp = false
+	isApp = func() bool { return false }
 	called := false
 	killOtherInstances = func() bool {
 		called = true
@@ -214,7 +214,7 @@ func TestHandleExistingInstanceReturnsBarrierResult(t *testing.T) {
 		killOtherInstances = oldKillOtherInstances
 	})
 
-	isApp = true
+	isApp = func() bool { return true }
 	for _, want := range []bool{true, false} {
 		killOtherInstances = func() bool { return want }
 		if got := handleExistingInstance(false); got != want {
