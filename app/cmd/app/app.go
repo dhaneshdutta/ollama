@@ -42,18 +42,6 @@ var (
 	devMode     = false
 )
 
-type appMove int
-
-const (
-	CannotMove appMove = iota
-	UserDeclinedMove
-	MoveCompleted
-	AlreadyMoved
-	LoginSession
-	PermissionDenied
-	MoveError
-)
-
 func main() {
 	startHidden := false
 	var urlSchemeRequest string
@@ -159,15 +147,7 @@ func main() {
 		startHidden = true
 	}
 
-	if !skipMove && !fastStartup {
-		if maybeMoveAndRestart() == MoveCompleted {
-			return
-		}
-	}
-
-	// Check if another instance is already running
-	// On Windows, focus the existing instance; on other platforms, kill it
-	if !handleExistingInstance(startHidden) {
+	if !prepareLaunch(startHidden, !skipMove && !fastStartup) {
 		return
 	}
 
