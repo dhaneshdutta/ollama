@@ -4,12 +4,12 @@
 // two of them starts and ends without a space and no letter or digit is
 // against them from outside, so "$5 and $10" and "$HOME/$USER" stay as they
 // are. While a reply streams in, a formula shows once it's whole.
-const code =
+export const markdownCode =
   /(^ {0,3}(?:```|~~~)[\s\S]*?(?:^ {0,3}(?:```|~~~)[^\n]*$|$(?![\s\S]))|`[^`\n]*`)/gm;
 
 export function math(text: string, live: boolean): string {
   if (!/[$\\]/.test(text)) return text;
-  const parts = text.split(code);
+  const parts = text.split(markdownCode);
   const out = parts.map((part, i) => {
     // Every other part is code.
     if (i % 2) return part;
