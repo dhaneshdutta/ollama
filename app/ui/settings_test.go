@@ -102,6 +102,32 @@ func TestOllamaEditsOnlyChangeSuppliedSettings(t *testing.T) {
 	}
 }
 
+func TestUpdateState(t *testing.T) {
+	s := newServer(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	defer s.Close()
+	for _, state := range []UpdateState{UpdateReady, UpdateInstalling, UpdateReady, UpdateNone} {
+		before := s.Events.Seq()
+		s.SetUpdate(state)
+		snapshot := s.state(t.Context())
+		events, _, cancel := s.Events.Subscribe(before)
+		cancel()
+		if len(events) != 1 {
+			t.Fatalf("got %d update events", len(events))
+		}
+		var event struct {
+			Type   string
+			Update UpdateState
+			Seq    uint64
+		}
+		if err := json.Unmarshal(events[0].JSON, &event); err != nil {
+			t.Fatal(err)
+		}
+		if event.Type != "app.update" || event.Update != state || snapshot.Update != state || snapshot.UpdateSeq != event.Seq {
+			t.Fatalf("state %q, snapshot %q at %d, event %+v", state, snapshot.Update, snapshot.UpdateSeq, event)
+		}
+	}
+}
+
 func TestSettingsNotifyAutoUpdateAfterSave(t *testing.T) {
 	s := newServer(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	defer s.Close()

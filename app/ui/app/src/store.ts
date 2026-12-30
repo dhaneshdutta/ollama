@@ -140,7 +140,17 @@ let state: State = {
 
 const subscribers = new Set<() => void>();
 
+// An app.state or prefs.set response can predate an install event.
+let lastUpdate: Extract<Event, { type: "app.update" }> | undefined;
+
 function set(next: Partial<State>) {
+  if (next.app && lastUpdate && lastUpdate.seq > next.app.updateSeq) {
+    next.app = {
+      ...next.app,
+      update: lastUpdate.update,
+      updateSeq: lastUpdate.seq,
+    };
+  }
   state = { ...state, ...next };
   for (const s of subscribers) s();
 }
@@ -232,7 +242,9 @@ function apply(e: Event) {
       return;
     }
     case "app.update":
-      return state.app && set({ app: { ...state.app, update: e.ready } });
+      if (e.seq <= (state.app?.updateSeq ?? 0)) return;
+      lastUpdate = e;
+      return state.app && set({ app: state.app });
     case "app.show":
       return show(e.page);
     case "view.toggle":

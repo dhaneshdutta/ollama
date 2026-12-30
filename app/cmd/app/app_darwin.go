@@ -22,6 +22,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/ollama/ollama/app/ui"
 	"github.com/ollama/ollama/app/updater"
 	"github.com/ollama/ollama/app/version"
 	"golang.org/x/sys/unix"
@@ -57,14 +58,7 @@ func CloseChats() {
 
 //export StartUpdate
 func StartUpdate() {
-	if err := appUpdater.Install(); err != nil {
-		slog.Error("upgrade failed", "error", err)
-		return
-	}
-	slog.Debug("launching new version...")
-	// TODO - consider a timer that aborts if this takes too long and we haven't been killed yet...
-	LaunchNewApp()
-	// not reached if upgrade works, the new app will kill this process
+	_ = desktopUpdate.start()
 }
 
 //export darwinShowPendingUpdate
@@ -74,10 +68,15 @@ func darwinShowPendingUpdate() {
 
 //export darwinStartHiddenTasks
 func darwinStartHiddenTasks() {
-	if startHiddenTasks() {
-		LaunchNewApp()
-		os.Exit(0)
-	}
+	go func() {
+		if startHiddenTasks() {
+			if err := restartAfterUpdate(); err != nil {
+				slog.Error("relaunch after background update", "error", err)
+				return
+			}
+			os.Exit(0)
+		}
+	}()
 }
 
 func init() {
@@ -405,15 +404,20 @@ func installSymlink() {
 }
 
 func UpdateAvailable(ver string) error {
-	slog.Debug("update detected, adjusting menu")
-	// TODO (jmorganca): find a better check for development mode than checking the bundle path
 	if isApp() {
-		C.updateAvailable()
-		if page != nil {
-			page.UpdateReady()
-		}
+		desktopUpdate.offer(ver)
 	}
 	return nil
+}
+
+func setNativeUpdate(state ui.UpdateState, _ string) {
+	C.setUpdateState(C.bool(state != ui.UpdateNone), C.bool(state == ui.UpdateInstalling))
+}
+
+func showUpdateError(message string) {
+	text := C.CString(message)
+	defer C.free(unsafe.Pointer(text))
+	C.showUpdateError(text)
 }
 
 func osRun(startUpdates func(), hasCompletedFirstRun, startHidden bool, _ string) {
@@ -445,10 +449,15 @@ func quit() {
 	C.quit()
 }
 
-func LaunchNewApp() {
+func restartAfterUpdate() error {
 	appName := C.CString(appUpdater.BundlePath())
 	defer C.free(unsafe.Pointer(appName))
-	C.launchApp(appName)
+	if !bool(C.launchApp(appName)) {
+		// The next explicit launch must not consume a stale hidden-start marker.
+		appUpdater.AfterUpgrade()
+		return errors.New("could not launch the updated app")
+	}
+	return nil
 }
 
 // revealCommand shows a folder, or a file in its folder.
@@ -506,9 +515,3 @@ func handleConnectURL() {
 
 // checkAndHandleExistingInstance is not needed on non-Windows platforms
 func checkAndHandleExistingInstance(_ string) {}
-
-// installUpdate installs the downloaded update and starts the new version,
-// as Restart to update in the menu does.
-func installUpdate() {
-	C.requestUpdate()
-}

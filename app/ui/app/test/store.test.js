@@ -58,6 +58,22 @@ beforeEach(async () => {
   await page.openChat("a");
 });
 
+test("update events control retry and survive a late snapshot", async (t) => {
+  t.after(() => delete go["app.state"]);
+  const app = page.get().app;
+  go["app.state"] = () => ({ ...app, update: "ready", updateSeq: 1 });
+  await page.refreshState();
+  const stale = page.refreshState();
+  ollama.event({ type: "app.update", update: "installing", seq: 2 });
+  await stale;
+  assert.equal(page.get().app.update, "installing");
+  ollama.event({ type: "app.update", update: "ready", seq: 3 });
+  assert.equal(page.get().app.update, "ready");
+  ollama.event({ type: "app.update", update: "", seq: 4 });
+  ollama.event({ type: "app.update", update: "ready", seq: 3 });
+  assert.equal(page.get().app.update, "");
+});
+
 test("a late settings refresh cannot undo an opt-out on the next edit", async (t) => {
   t.after(() => {
     delete go["ollama.get"];

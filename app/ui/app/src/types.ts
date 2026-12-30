@@ -192,7 +192,8 @@ export type AppState = {
     updates: boolean;
     reveal: boolean;
   };
-  update: boolean;
+  update: "" | "ready" | "installing";
+  updateSeq: number;
 };
 
 // Ollama is how Ollama runs: today's settings.
@@ -267,7 +268,7 @@ export type Event =
   | { seq: number; type: "chat.replaced"; id: string; blocks: Block[] }
   | { seq: number; type: "chat.queued"; id: string; queued: Queued[] }
   | ({ seq: number; type: "model.pull" } & Pull)
-  | { seq: number; type: "app.update"; ready: boolean }
+  | { seq: number; type: "app.update"; update: AppState["update"] }
   | { seq: number; type: "app.show"; page: Page }
   | { seq: number; type: "view.toggle"; name: string }
   | { seq: number; type: "window.full"; on: boolean };

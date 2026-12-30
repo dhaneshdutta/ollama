@@ -3,7 +3,6 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
   type AnimationEvent,
   type ReactNode,
 } from "react";
@@ -48,6 +47,7 @@ import {
   step,
   stop,
   switchMode,
+  toast,
   togglePanel,
   toggleSidebar,
   undo,
@@ -351,16 +351,7 @@ function useWindowKeys() {
 function Corner() {
   const update = useStore((s) => s.app?.update);
   const fresh = useStore((s) => s.page === "chat" && blank(s));
-  // The update is checked first, which can take a while, and stops the window on
-  // a Mac, so it says so before.
-  const [restarting, setRestarting] = useState(false);
-  useEffect(() => {
-    if (!restarting) return;
-    const start = setTimeout(() => call("app.update").catch(() => {}), 50);
-    // It didn't work.
-    const back = setTimeout(() => setRestarting(false), 60_000);
-    return () => [start, back].forEach(clearTimeout);
-  }, [restarting]);
+  const restarting = update === "installing";
   return (
     <div
       data-corner
@@ -371,7 +362,7 @@ function Corner() {
           primary
           className="mt-0.5"
           disabled={restarting}
-          onClick={() => setRestarting(true)}
+          onClick={() => call("app.update").catch(toast)}
         >
           {restarting ? "Restarting…" : "Restart to update"}
         </Pill>

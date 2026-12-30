@@ -488,7 +488,8 @@ export function fake(emit: (e: Event) => void) {
       updates: true,
       reveal: true,
     },
-    update: false,
+    update: "",
+    updateSeq: 0,
   };
   const settings = {
     cloud: true,
