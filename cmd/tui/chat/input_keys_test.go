@@ -93,6 +93,23 @@ func TestKittyTerminal(t *testing.T) {
 	}
 }
 
+func TestKittyTerminalWitty(t *testing.T) {
+	t.Setenv("TERM", "xterm-witty")
+	t.Setenv("KITTY_WINDOW_ID", "")
+	t.Setenv("TERM_PROGRAM", "")
+	t.Setenv("TMUX", "")
+	t.Setenv("STY", "")
+	if !kittyTerminal() {
+		t.Fatal("missed Witty via TERM")
+	}
+
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("TERM_PROGRAM", "witty")
+	if !kittyTerminal() {
+		t.Fatal("missed Witty via TERM_PROGRAM")
+	}
+}
+
 func TestColorAnswersAreNotTyped(t *testing.T) {
 	const text, back = "\x1b]10;rgb:ffff/ffff/ffff\x1b\\", "\x1b]11;rgb:1e1e/1e1e/1e1e\x07"
 	input := "ab" + text + back + "c\x1b[Ad"
